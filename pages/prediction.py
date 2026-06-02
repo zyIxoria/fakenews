@@ -237,6 +237,83 @@ def _render_probability_bars(result: dict) -> None:
         st.progress(result['prob_real'])
 
 
+def _render_explainability(model: Any, vectorizer: Any, text: str) -> None:
+    """Extract and display top influential words for the prediction."""
+    if not hasattr(vectorizer, "transform") or not hasattr(vectorizer, "get_feature_names_out"):
+        return
+        
+    try:
+        import numpy as np
+        import pandas as pd
+        import plotly.express as px
+        
+        # Transform input text
+        X = vectorizer.transform([text])
+        feature_names = vectorizer.get_feature_names_out()
+        
+        weights = None
+        
+        # Linear Models
+        if hasattr(model, "coef_"):
+            # Lấy bộ trọng số cho class 1 (giả sử 1 là Real, 0 là Fake)
+            coef = model.coef_[0] if model.coef_.ndim > 1 else model.coef_
+            
+            # Chỉ xét những feature xuất hiện trong text
+            active_features = X.nonzero()[1]
+            # Tính impact = coef * TF-IDF_value
+            weights = [(feature_names[idx], float(coef[idx] * X[0, idx])) for idx in active_features]
+            
+            # Sắp xếp theo giá trị tuyệt đối giảm dần
+            weights.sort(key=lambda x: abs(x[1]), reverse=True)
+            top_weights = weights[:10]
+            
+            if not top_weights:
+                return
+                
+            df = pd.DataFrame(top_weights, columns=["Từ khóa", "Trọng số"])
+            # Trọng số > 0 (Real), Trọng số < 0 (Fake)
+            df["Xu hướng"] = df["Trọng số"].apply(lambda x: "Hướng về Real News" if x > 0 else "Hướng về Fake News")
+            color_discrete_map = {"Hướng về Real News": "#28a745", "Hướng về Fake News": "#FF4B4B"}
+            
+            fig = px.bar(
+                df, x="Trọng số", y="Từ khóa", orientation='h', color="Xu hướng", 
+                color_discrete_map=color_discrete_map,
+                title="Top các từ khóa quyết định (Linear Models)"
+            )
+            
+        # Tree Models (Feature Importances)
+        elif hasattr(model, "feature_importances_"):
+            importances = model.feature_importances_
+            active_features = X.nonzero()[1]
+            # Lấy mức độ quan trọng chung của các từ xuất hiện trong văn bản
+            weights = [(feature_names[idx], float(importances[idx])) for idx in active_features]
+            
+            weights.sort(key=lambda x: abs(x[1]), reverse=True)
+            top_weights = weights[:10]
+            
+            if not top_weights:
+                return
+                
+            df = pd.DataFrame(top_weights, columns=["Từ khóa", "Độ quan trọng"])
+            fig = px.bar(
+                df, x="Độ quan trọng", y="Từ khóa", orientation='h',
+                title="Top các từ khóa quan trọng (Tree Models)",
+                color_discrete_sequence=["#3b82f6"]
+            )
+        else:
+            return
+            
+        st.markdown("---")
+        st.markdown("### 🔍 Phân tích nguyên nhân (Explainability)")
+        st.markdown("Biểu đồ bên dưới thể hiện các từ khóa trong bài viết có trọng số/độ quan trọng cao nhất tác động đến quyết định của mô hình.")
+        
+        fig.update_layout(yaxis={'categoryorder':'total ascending'}, margin=dict(l=0, r=0, t=40, b=0), height=350)
+        st.plotly_chart(fig, use_container_width=True)
+            
+    except Exception as e:
+        st.caption(f"ℹ️ Không thể phân tích trọng số cho mô hình này. Lỗi: {e}")
+
+
 def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metrics: dict, selected_model: str) -> None:
     """Run prediction on all models and show comparison table + chart."""
     st.markdown("---")
@@ -258,6 +335,8 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
                 "P(Real)": res["prob_real"],
                 "Train Accuracy": model_metrics.get("accuracy", None),
                 "Train F1": model_metrics.get("f1_score", None),
+                "Train Precision": model_metrics.get("precision", None),
+                "Train Recall": model_metrics.get("recall", None),
                 "Train Loss": model_metrics.get("loss", None),
                 "is_selected": name == selected_model,
             })
@@ -275,8 +354,10 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
         "Độ tin cậy": df["Confidence"].map(lambda x: f"{x*100:.1f}%"),
         "P(Fake)": df["P(Fake)"].map(lambda x: f"{x*100:.1f}%"),
         "P(Real)": df["P(Real)"].map(lambda x: f"{x*100:.1f}%"),
-        "Accuracy (train)": df["Train Accuracy"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
-        "F1 Score (train)": df["Train F1"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
+        "Accuracy": df["Train Accuracy"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
+        "Precision": df["Train Precision"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
+        "Recall": df["Train Recall"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
+        "F1 Score": df["Train F1"].map(lambda x: f"{x*100:.2f}%" if x is not None else "—"),
     })
 
     st.dataframe(display_df, use_container_width=True, hide_index=True)
@@ -343,9 +424,13 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
                     border-radius: 10px;
                     padding: 12px;
                     text-align: center;
-                    min-height: 100px;
+                    height: 160px;
+                    display: flex;
+                    flex-direction: column;
+                    align-items: center;
+                    justify-content: center;
                 ">
-                    <div style="font-size: 0.75rem; color: #64748b; margin-bottom: 4px;">{r['Model']}{selected_marker}</div>
+                    <div style="font-size: 0.75rem; color: #64748b; margin-bottom: 4px; height: 32px; display: flex; align-items: center;">{r['Model']}{selected_marker}</div>
                     <div style="font-size: 1.5rem;">{icon}</div>
                     <div style="color: {color}; font-weight: 700; font-size: 0.85rem;">{r['Prediction']}</div>
                     <div style="color: #94a3b8; font-size: 0.78rem;">{r['Confidence']*100:.1f}%</div>
@@ -356,6 +441,8 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
         # Training metrics comparison
         train_acc = [r["Train Accuracy"] for r in all_results]
         train_f1 = [r["Train F1"] for r in all_results]
+        train_prec = [r["Train Precision"] for r in all_results]
+        train_rec = [r["Train Recall"] for r in all_results]
         train_loss = [r["Train Loss"] for r in all_results]
 
         if any(v is not None for v in train_acc):
@@ -372,6 +459,26 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
             ))
 
             fig2.add_trace(go.Bar(
+                name="Precision",
+                x=df["Model"],
+                y=[v if v is not None else 0 for v in train_prec],
+                marker_color="#f59e0b",
+                text=[f"{v*100:.2f}%" if v is not None else "—" for v in train_prec],
+                textposition="outside",
+                textfont=dict(size=11),
+            ))
+
+            fig2.add_trace(go.Bar(
+                name="Recall",
+                x=df["Model"],
+                y=[v if v is not None else 0 for v in train_rec],
+                marker_color="#10b981",
+                text=[f"{v*100:.2f}%" if v is not None else "—" for v in train_rec],
+                textposition="outside",
+                textfont=dict(size=11),
+            ))
+
+            fig2.add_trace(go.Bar(
                 name="F1 Score",
                 x=df["Model"],
                 y=[v if v is not None else 0 for v in train_f1],
@@ -381,6 +488,10 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
                 textfont=dict(size=11),
             ))
 
+            # Tính y_min an toàn
+            all_vals = [v for v in train_acc + train_f1 + train_prec + train_rec if v is not None and v > 0]
+            y_min = max(0, min(all_vals) - 0.05) if all_vals else 0
+
             fig2.update_layout(
                 barmode="group",
                 title="Chỉ số đánh giá mô hình (trên tập Test)",
@@ -388,10 +499,10 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
                 template="plotly_white",
                 font=dict(family="Inter, sans-serif", size=12),
                 legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                yaxis=dict(range=[max(0, min(v for v in train_acc + train_f1 if v is not None) - 0.05), 1.02]),
+                yaxis=dict(range=[y_min, 1.02]),
                 margin=dict(t=60, b=40),
-                bargap=0.3,
-                bargroupgap=0.1,
+                bargap=0.25,
+                bargroupgap=0.08,
             )
             st.plotly_chart(fig2, use_container_width=True)
 
@@ -423,6 +534,8 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
             | Chỉ số | Ý nghĩa | Tốt khi |
             |--------|---------|---------|
             | **Accuracy** | Tỷ lệ dự đoán đúng trên tổng số | Càng cao càng tốt (max = 1.0) |
+            | **Precision** | Trong các mẫu dự đoán Positive, bao nhiêu % thực sự đúng | Càng cao càng tốt (max = 1.0) |
+            | **Recall** | Trong các mẫu thực sự Positive, bao nhiêu % được phát hiện | Càng cao càng tốt (max = 1.0) |
             | **F1 Score** | Trung bình điều hòa của Precision & Recall | Càng cao càng tốt (max = 1.0) |
             | **Log Loss** | Đo mức "sai" của xác suất dự đoán | Càng thấp càng tốt (min = 0) |
             | **P(Fake) / P(Real)** | Xác suất model gán cho mỗi lớp trên input hiện tại | Tổng = 100% |
@@ -469,8 +582,9 @@ def render(state: Any) -> None:
             m = metrics[selected_model]
             st.caption(
                 f"📊 Accuracy: **{m.get('accuracy', 0)*100:.2f}%** · "
-                f"F1: **{m.get('f1_score', 0)*100:.2f}%** · "
-                f"Loss: **{m.get('loss', 0):.4f}**"
+                f"Precision: **{m.get('precision', 0)*100:.2f}%** · "
+                f"Recall: **{m.get('recall', 0)*100:.2f}%** · "
+                f"F1: **{m.get('f1_score', 0)*100:.2f}%**"
             )
 
     st.markdown("---")
@@ -537,6 +651,9 @@ def render(state: Any) -> None:
 
             _render_probability_bars(result)
 
+            if result["method"] != "heuristic":
+                _render_explainability(model, vectorizer, sample["text"].strip())
+
             if result["method"] == "heuristic":
                 st.info("ℹ️ Model chưa được load — đang dùng heuristic fallback. Hãy train model trước.")
 
@@ -568,6 +685,9 @@ def render(state: Any) -> None:
 
             _render_prediction_result(result, selected_model)
             _render_probability_bars(result)
+
+            if result["method"] != "heuristic":
+                _render_explainability(model, vectorizer, input_text.strip())
 
             if result["method"] == "heuristic":
                 st.info("ℹ️ Model chưa được load — đang dùng heuristic fallback. Hãy train model trước.")

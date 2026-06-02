@@ -150,6 +150,27 @@ The app is designed with:
 - charts for comparison and EDA
 - responsive layout for demo/presentation use
 
+## How to Retrain Models from Scratch
+
+If you want to clear the existing trained models and metrics to start fresh:
+
+1. **Delete saved artifacts:**
+   Remove the contents of the `models/` and `results/` directories.
+   
+   *Windows:*
+   ```cmd
+   Remove-Item -Recurse -Force models, results
+   New-Item -ItemType Directory -Path models, results
+   ```
+   
+   *macOS/Linux:*
+   ```bash
+   rm -rf models/* results/*
+   ```
+
+2. **Run the App and Train:**
+   Launch the app (`streamlit run app.py`), navigate to the **Model Training** page from the sidebar, and click the **Start Training Pipeline** button. The app will read from `data/Fake.csv` and `data/True.csv`, train all models, and save new artifacts automatically.
+
 ## Recommended Presentation Talking Points
 
 For a university demo, emphasize:
