@@ -16,7 +16,7 @@ def render(state: dict) -> None:
         from sklearn.naive_bayes import MultinomialNB
         from sklearn.ensemble import RandomForestClassifier
         from sklearn.svm import SVC
-        from sklearn.metrics import accuracy_score, f1_score, log_loss, precision_score, recall_score
+        from sklearn.metrics import accuracy_score, f1_score, log_loss, precision_score, recall_score, confusion_matrix
         import joblib
 
         with st.spinner("Loading dataset..."):
@@ -74,8 +74,9 @@ def render(state: dict) -> None:
                 prec = precision_score(y_test, y_pred)
                 rec = recall_score(y_test, y_pred)
                 loss = log_loss(y_test, y_pred_proba) # Log Loss cho hàm loss
+                cm = confusion_matrix(y_test, y_pred).tolist()  # Lưu dạng list 2D
                 
-                metrics_results[name] = {"accuracy": acc, "f1_score": f1, "precision": prec, "recall": rec, "loss": loss}
+                metrics_results[name] = {"accuracy": acc, "f1_score": f1, "precision": prec, "recall": rec, "loss": loss, "confusion_matrix": cm}
                 
                 # Lưu Models & Metrics
                 model_filename = name.lower().replace(" ", "_") + "_model.pkl"

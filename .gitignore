@@ -30,7 +30,6 @@ Thumbs.db
 
 # Project specific
 # Ignore datasets as they might be large
-data/*.csv
 
 # Ignore saved models
 models/*.pkl
