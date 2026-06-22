@@ -8,7 +8,7 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, VotingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
@@ -53,21 +53,22 @@ def fit_tfidf_vectorizer(
 def _create_models() -> ModelDict:
     """Instantiate the required classical ML models."""
 
+    lr = LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)
+    nb = MultinomialNB()
+    rf = RandomForestClassifier(n_estimators=200, random_state=RANDOM_STATE, n_jobs=-1)
+    svm = LinearSVC(random_state=RANDOM_STATE, max_iter=5000)
+    
+    voting = VotingClassifier(
+        estimators=[('lr', lr), ('rf', rf), ('nb', nb)],
+        voting='soft'
+    )
+
     return {
-        "logistic_regression": LogisticRegression(
-            max_iter=1000,
-            random_state=RANDOM_STATE,
-        ),
-        "naive_bayes": MultinomialNB(),
-        "random_forest": RandomForestClassifier(
-            n_estimators=200,
-            random_state=RANDOM_STATE,
-            n_jobs=-1,
-        ),
-        "linear_svm": LinearSVC(
-            random_state=RANDOM_STATE,
-            max_iter=5000,
-        ),
+        "logistic_regression": lr,
+        "naive_bayes": nb,
+        "random_forest": rf,
+        "linear_svm": svm,
+        "ensemble_voting": voting,
     }
 
 

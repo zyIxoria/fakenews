@@ -314,6 +314,50 @@ def _render_explainability(model: Any, vectorizer: Any, text: str) -> None:
         st.caption(f"ℹ️ Không thể phân tích trọng số cho mô hình này. Lỗi: {e}")
 
 
+def _render_lime_explanation(model: Any, vectorizer: Any, text: str) -> None:
+    """Render LIME explainability HTML."""
+    
+    # LinearSVC doesn't have predict_proba by default unless calibrated. LIME needs probas.
+    # We can handle it by using a fallback wrapper if predict_proba is missing but decision_function exists.
+    try:
+        from lime.lime_text import LimeTextExplainer
+        import streamlit.components.v1 as components
+        import numpy as np
+        
+        def predictor(texts):
+            matrix = vectorizer.transform(texts)
+            if hasattr(model, "predict_proba"):
+                return model.predict_proba(matrix)
+            elif hasattr(model, "decision_function"):
+                scores = model.decision_function(matrix)
+                # Convert scores to probabilities using sigmoid
+                prob_real = 1.0 / (1.0 + np.exp(-scores))
+                # Ensure it's a 2D array [prob_fake, prob_real]
+                if prob_real.ndim == 1:
+                    prob_fake = 1.0 - prob_real
+                    return np.vstack((prob_fake, prob_real)).T
+                else:
+                    return prob_real
+            else:
+                raise ValueError("Model must have predict_proba or decision_function")
+            
+        st.markdown("---")
+        st.markdown("### 🪄 XAI: Giải thích bằng LIME (Local Interpretable Model-agnostic Explanations)")
+        st.markdown("Báo cáo dưới đây bôi màu trực tiếp lên văn bản. **Màu Cam** ủng hộ Fake News, **Màu Xanh** ủng hộ Real News.")
+        
+        with st.spinner("Đang chạy LIME Explainer..."):
+            # The indices depend on model classes. Let's assume 0=Fake, 1=Real.
+            class_names = ['Fake News', 'Real News']
+            explainer = LimeTextExplainer(class_names=class_names)
+            
+            exp = explainer.explain_instance(text, predictor, num_features=15)
+            html = exp.as_html()
+            components.html(html, height=450, scrolling=True)
+            
+    except Exception as e:
+        st.caption(f"ℹ️ Không thể chạy LIME Explainer. Lỗi: {e}")
+
+
 def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metrics: dict, selected_model: str) -> None:
     """Run prediction on all models and show comparison table + chart."""
     st.markdown("---")
@@ -321,7 +365,7 @@ def _render_all_models_comparison(text: str, models: dict, vectorizer: Any, metr
     st.markdown("Cùng một đoạn văn bản đầu vào, mỗi model sẽ cho ra kết quả khác nhau. Bảng dưới so sánh chi tiết.")
 
     all_results = []
-    for name in ["Logistic Regression", "Multinomial Naive Bayes", "Random Forest", "Linear SVM"]:
+    for name in ["Logistic Regression", "Multinomial Naive Bayes", "Random Forest", "Linear SVM", "Ensemble Voting (LR+RF+NB)"]:
         model = models.get(name)
         if model is not None:
             res = _predict_with_model(model, text, vectorizer)
@@ -564,6 +608,7 @@ def render(state: Any) -> None:
         "Multinomial Naive Bayes",
         "Random Forest",
         "Linear SVM",
+        "Ensemble Voting (LR+RF+NB)",
     ]
     model_options = [model for model in available_models if model in models] or available_models
 
@@ -653,6 +698,7 @@ def render(state: Any) -> None:
 
             if result["method"] != "heuristic":
                 _render_explainability(model, vectorizer, sample["text"].strip())
+                _render_lime_explanation(model, vectorizer, sample["text"].strip())
 
             if result["method"] == "heuristic":
                 st.info("ℹ️ Model chưa được load — đang dùng heuristic fallback. Hãy train model trước.")
@@ -688,6 +734,7 @@ def render(state: Any) -> None:
 
             if result["method"] != "heuristic":
                 _render_explainability(model, vectorizer, input_text.strip())
+                _render_lime_explanation(model, vectorizer, input_text.strip())
 
             if result["method"] == "heuristic":
                 st.info("ℹ️ Model chưa được load — đang dùng heuristic fallback. Hãy train model trước.")

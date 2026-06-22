@@ -19,7 +19,8 @@ def load_state() -> dict:
             "logistic_regression": "Logistic Regression",
             "multinomial_naive_bayes": "Multinomial Naive Bayes",
             "random_forest": "Random Forest",
-            "linear_svm": "Linear SVM"
+            "linear_svm": "Linear SVM",
+            "ensemble_voting": "Ensemble Voting (LR+RF+NB)"
         }
         for filename in os.listdir(results_dir):
             if filename.endswith("_metrics.json"):

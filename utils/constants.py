@@ -36,6 +36,7 @@ MODEL_FILENAMES: Final[dict[str, str]] = {
     "naive_bayes": "naive_bayes_model.pkl",
     "random_forest": "random_forest_model.pkl",
     "linear_svm": "linear_svm_model.pkl",
+    "ensemble_voting": "ensemble_voting_model.pkl",
     "tfidf_vectorizer": "tfidf_vectorizer.pkl",
 }
 
@@ -44,6 +45,7 @@ MODEL_DISPLAY_NAMES: Final[dict[str, str]] = {
     "naive_bayes": "Multinomial Naive Bayes",
     "random_forest": "Random Forest",
     "linear_svm": "Linear SVM",
+    "ensemble_voting": "Ensemble Voting (LR+RF+NB)",
 }
 
 PREDICTION_MODEL_KEYS: Final[tuple[str, ...]] = (
@@ -51,6 +53,7 @@ PREDICTION_MODEL_KEYS: Final[tuple[str, ...]] = (
     "naive_bayes",
     "random_forest",
     "linear_svm",
+    "ensemble_voting",
 )
 
 URL_PATTERN: Final[str] = r"https?://\S+|www\.\S+"

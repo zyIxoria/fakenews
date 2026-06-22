@@ -52,7 +52,8 @@ def get_models_mapping(state: dict) -> dict:
         "Logistic Regression": "models/logistic_regression_model.pkl",
         "Multinomial Naive Bayes": "models/multinomial_naive_bayes_model.pkl",
         "Random Forest": "models/random_forest_model.pkl",
-        "Linear SVM": "models/linear_svm_model.pkl"
+        "Linear SVM": "models/linear_svm_model.pkl",
+        "Ensemble Voting (LR+RF+NB)": "models/ensemble_voting_model.pkl"
     }
     for name, path in model_files.items():
         if os.path.exists(path):
